@@ -1,0 +1,14 @@
+services:
+  mongodb:
+    image: mongo:6.0
+    container_name: mongodb
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: adminpass
+      MONGO_INITDB_DATABASE: toolcrib
+    volumes:
+      - ./mongo-data:/data/db
+      - ./init-scripts:/docker-entrypoint-initdb.d
+    restart: unless-stopped

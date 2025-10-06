@@ -1,0 +1,255 @@
+from flask import Flask, request, jsonify, send_file
+from flask_cors import CORS
+from pymongo import MongoClient
+from bson import ObjectId
+import cv2
+import numpy as np
+from pyzbar.pyzbar import decode
+from datetime import datetime, timedelta
+import os
+from dotenv import load_dotenv
+import io
+
+load_dotenv()
+
+app = Flask(__name__)
+CORS(app)
+
+# MongoDB connection
+client = MongoClient(os.getenv('MONGO_URI'))
+db = client.toolcrib
+
+# Helper: Convert ObjectId to string
+def serialize_doc(doc):
+    if doc and '_id' in doc:
+        doc['_id'] = str(doc['_id'])
+    return doc
+
+# ===== BARCODE DECODING =====
+@app.route('/api/decode', methods=['POST'])
+def decode_barcode():
+    """Decode barcode/QR from uploaded image"""
+    try:
+        if 'image' not in request.files:
+            return jsonify({'error': 'No image uploaded'}), 400
+        
+        file = request.files['image']
+        
+        # Convert to OpenCV format
+        in_memory_file = io.BytesIO()
+        file.save(in_memory_file)
+        data = np.frombuffer(in_memory_file.getvalue(), dtype=np.uint8)
+        img = cv2.imdecode(data, cv2.IMREAD_COLOR)
+        
+        # Decode barcodes
+        barcodes = decode(img)
+        
+        results = []
+        for barcode in barcodes:
+            results.append({
+                'type': barcode.type,
+                'data': barcode.data.decode('utf-8'),
+                'quality': barcode.quality
+            })
+        
+        return jsonify({'success': True, 'barcodes': results})
+    
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+# ===== ITEMS CRUD =====
+@app.route('/api/items', methods=['GET'])
+def get_items():
+    """Get all items with optional search"""
+    query = request.args.get('q', '')
+    
+    if query:
+        items = list(db.items.find({
+            '$or': [
+                {'name': {'$regex': query, '$options': 'i'}},
+                {'barcode': {'$regex': query, '$options': 'i'}},
+                {'category': {'$regex': query, '$options': 'i'}}
+            ]
+        }))
+    else:
+        items = list(db.items.find())
+    
+    return jsonify([serialize_doc(item) for item in items])
+
+@app.route('/api/items/<barcode>', methods=['GET'])
+def get_item(barcode):
+    """Get item by barcode"""
+    item = db.items.find_one({'barcode': barcode})
+    if item:
+        return jsonify(serialize_doc(item))
+    return jsonify({'error': 'Item not found'}), 404
+
+@app.route('/api/items', methods=['POST'])
+def create_item():
+    """Create new item"""
+    data = request.json
+    
+    # Check if barcode already exists
+    if db.items.find_one({'barcode': data['barcode']}):
+        return jsonify({'error': 'Barcode already exists'}), 400
+    
+    item = {
+        'barcode': data['barcode'],
+        'name': data['name'],
+        'category': data.get('category', ''),
+        'serial': data.get('serial', ''),
+        'status': 'available',
+        'location': data.get('location', ''),
+        'createdAt': datetime.utcnow()
+    }
+    
+    result = db.items.insert_one(item)
+    item['_id'] = str(result.inserted_id)
+    
+    return jsonify(item), 201
+
+# ===== USERS CRUD =====
+@app.route('/api/users', methods=['GET'])
+def get_users():
+    """Get all users"""
+    users = list(db.users.find())
+    return jsonify([serialize_doc(user) for user in users])
+
+@app.route('/api/users', methods=['POST'])
+def create_user():
+    """Create new user"""
+    data = request.json
+    
+    if db.users.find_one({'employeeId': data['employeeId']}):
+        return jsonify({'error': 'Employee ID already exists'}), 400
+    
+    user = {
+        'employeeId': data['employeeId'],
+        'name': data['name'],
+        'role': data.get('role', 'technician'),
+        'active': True,
+        'quota': data.get('quota', 5),
+        'createdAt': datetime.utcnow()
+    }
+    
+    result = db.users.insert_one(user)
+    user['_id'] = str(result.inserted_id)
+    
+    return jsonify(user), 201
+
+# ===== TRANSACTIONS =====
+@app.route('/api/transactions/checkout', methods=['POST'])
+def checkout_item():
+    """Check out an item"""
+    data = request.json
+    barcode = data.get('barcode')
+    employee_id = data.get('employeeId')
+    due_days = data.get('dueDays', 7)
+    
+    # Validate item
+    item = db.items.find_one({'barcode': barcode})
+    if not item:
+        return jsonify({'error': 'Item not found'}), 404
+    
+    if item['status'] != 'available':
+        return jsonify({'error': 'Item is already checked out'}), 400
+    
+    # Validate user
+    user = db.users.find_one({'employeeId': employee_id})
+    if not user:
+        return jsonify({'error': 'User not found'}), 404
+    
+    # Check quota
+    active_checkouts = db.transactions.count_documents({
+        'userId': employee_id,
+        'type': 'checkout',
+        'returnedAt': {'$exists': False}
+    })
+    
+    if active_checkouts >= user['quota']:
+        return jsonify({'error': f'User has reached checkout limit ({user["quota"]})'}), 400
+    
+    # Create transaction
+    transaction = {
+        'itemId': barcode,
+        'userId': employee_id,
+        'type': 'checkout',
+        'ts': datetime.utcnow(),
+        'dueDate': datetime.utcnow() + timedelta(days=due_days),
+        'notes': data.get('notes', '')
+    }
+    
+    db.transactions.insert_one(transaction)
+    
+    # Update item status
+    db.items.update_one(
+        {'barcode': barcode},
+        {'$set': {'status': 'out'}}
+    )
+    
+    return jsonify({
+        'success': True,
+        'message': f'{item["name"]} checked out to {user["name"]}'
+    })
+
+@app.route('/api/transactions/checkin', methods=['POST'])
+def checkin_item():
+    """Check in an item"""
+    data = request.json
+    barcode = data.get('barcode')
+    
+    # Validate item
+    item = db.items.find_one({'barcode': barcode})
+    if not item:
+        return jsonify({'error': 'Item not found'}), 404
+    
+    if item['status'] != 'out':
+        return jsonify({'error': 'Item is not checked out'}), 400
+    
+    # Create transaction
+    transaction = {
+        'itemId': barcode,
+        'type': 'checkin',
+        'ts': datetime.utcnow(),
+        'notes': data.get('notes', '')
+    }
+    
+    db.transactions.insert_one(transaction)
+    
+    # Update item status
+    db.items.update_one(
+        {'barcode': barcode},
+        {'$set': {'status': 'available'}}
+    )
+    
+    return jsonify({
+        'success': True,
+        'message': f'{item["name"]} checked in successfully'
+    })
+
+@app.route('/api/transactions', methods=['GET'])
+def get_transactions():
+    """Get transaction history"""
+    limit = int(request.args.get('limit', 50))
+    transactions = list(db.transactions.find().sort('ts', -1).limit(limit))
+    return jsonify([serialize_doc(t) for t in transactions])
+
+# ===== REPORTS =====
+@app.route('/api/reports/overdue', methods=['GET'])
+def get_overdue():
+    """Get overdue items"""
+    overdue = list(db.transactions.find({
+        'type': 'checkout',
+        'dueDate': {'$lt': datetime.utcnow()},
+        'returnedAt': {'$exists': False}
+    }))
+    
+    return jsonify([serialize_doc(t) for t in overdue])
+
+@app.route('/api/health', methods=['GET'])
+def health():
+    """Health check"""
+    return jsonify({'status': 'ok', 'db': 'connected'})
+
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=5000, debug=True)

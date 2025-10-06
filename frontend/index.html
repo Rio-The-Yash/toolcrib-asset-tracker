@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tool Crib Asset Tracker</title>
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+    <div class="container">
+        <h1>🔧 Tool Crib Asset Tracker</h1>
+        
+        <div class="tabs">
+            <button class="tab-btn active" data-tab="scan">📷 Scan</button>
+            <button class="tab-btn" data-tab="checkout">✅ Check Out</button>
+            <button class="tab-btn" data-tab="checkin">↩️ Check In</button>
+            <button class="tab-btn" data-tab="items">📦 Items</button>
+            <button class="tab-btn" data-tab="users">👥 Users</button>
+        </div>
+
+        <!-- SCAN TAB -->
+        <div id="scan" class="tab-content active">
+            <h2>Scan Barcode</h2>
+            <div class="camera-container">
+                <video id="video" autoplay playsinline></video>
+                <canvas id="canvas" style="display:none;"></canvas>
+            </div>
+            <button id="scanBtn" class="btn-primary">Scan Now</button>
+            <div id="scanResult" class="result-box"></div>
+        </div>
+
+        <!-- CHECKOUT TAB -->
+        <div id="checkout" class="tab-content">
+            <h2>Check Out Item</h2>
+            <input type="text" id="checkoutBarcode" placeholder="Scan or enter barcode" class="input-field">
+            <select id="checkoutUser" class="input-field">
+                <option value="">Select User</option>
+            </select>
+            <input type="number" id="dueDays" value="7" placeholder="Days until due" class="input-field">
+            <textarea id="checkoutNotes" placeholder="Notes (optional)" class="input-field"></textarea>
+            <button id="checkoutBtn" class="btn-primary">Check Out</button>
+            <div id="checkoutResult" class="result-box"></div>
+        </div>
+
+        <!-- CHECKIN TAB -->
+        <div id="checkin" class="tab-content">
+            <h2>Check In Item</h2>
+            <input type="text" id="checkinBarcode" placeholder="Scan or enter barcode" class="input-field">
+            <textarea id="checkinNotes" placeholder="Condition notes (optional)" class="input-field"></textarea>
+            <button id="checkinBtn" class="btn-primary">Check In</button>
+            <div id="checkinResult" class="result-box"></div>
+        </div>
+
+        <!-- ITEMS TAB -->
+        <div id="items" class="tab-content">
+            <h2>Items Inventory</h2>
+            <input type="text" id="searchItems" placeholder="Search items..." class="input-field">
+            <div id="itemsList" class="list-container"></div>
+        </div>
+
+        <!-- USERS TAB -->
+        <div id="users" class="tab-content">
+            <h2>Users</h2>
+            <div id="usersList" class="list-container"></div>
+        </div>
+    </div>
+
+    <script src="js/app.js"></script>
+</body>
+</html>
