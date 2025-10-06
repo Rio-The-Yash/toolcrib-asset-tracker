@@ -98,7 +98,7 @@ def create_item():
         'name': data['name'],
         'category': data.get('category', ''),
         'serial': data.get('serial', ''),
-        'status': 'available',
+        'status': data.get('status', 'available'),
         'location': data.get('location', ''),
         'createdAt': datetime.utcnow()
     }
@@ -107,6 +107,55 @@ def create_item():
     item['_id'] = str(result.inserted_id)
     
     return jsonify(item), 201
+
+@app.route('/api/items/<item_id>', methods=['PUT'])
+def update_item(item_id):
+    """Update existing item"""
+    try:
+        data = request.json
+        
+        update_data = {
+            'name': data['name'],
+            'category': data.get('category', ''),
+            'serial': data.get('serial', ''),
+            'status': data.get('status', 'available'),
+            'location': data.get('location', ''),
+            'updatedAt': datetime.utcnow()
+        }
+        
+        # Only update barcode if it's different and doesn't conflict
+        if 'barcode' in data:
+            existing = db.items.find_one({'barcode': data['barcode'], '_id': {'$ne': ObjectId(item_id)}})
+            if existing:
+                return jsonify({'error': 'Barcode already exists'}), 400
+            update_data['barcode'] = data['barcode']
+        
+        result = db.items.update_one(
+            {'_id': ObjectId(item_id)},
+            {'$set': update_data}
+        )
+        
+        if result.matched_count == 0:
+            return jsonify({'error': 'Item not found'}), 404
+        
+        return jsonify({'success': True, 'message': 'Item updated successfully'})
+    
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/items/<item_id>', methods=['DELETE'])
+def delete_item(item_id):
+    """Delete item"""
+    try:
+        result = db.items.delete_one({'_id': ObjectId(item_id)})
+        
+        if result.deleted_count == 0:
+            return jsonify({'error': 'Item not found'}), 404
+        
+        return jsonify({'success': True, 'message': 'Item deleted successfully'})
+    
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
 
 # ===== USERS CRUD =====
 @app.route('/api/users', methods=['GET'])
@@ -127,7 +176,7 @@ def create_user():
         'employeeId': data['employeeId'],
         'name': data['name'],
         'role': data.get('role', 'technician'),
-        'active': True,
+        'active': data.get('active', True),
         'quota': data.get('quota', 5),
         'createdAt': datetime.utcnow()
     }
@@ -136,6 +185,54 @@ def create_user():
     user['_id'] = str(result.inserted_id)
     
     return jsonify(user), 201
+
+@app.route('/api/users/<user_id>', methods=['PUT'])
+def update_user(user_id):
+    """Update existing user"""
+    try:
+        data = request.json
+        
+        update_data = {
+            'name': data['name'],
+            'role': data.get('role', 'technician'),
+            'active': data.get('active', True),
+            'quota': data.get('quota', 5),
+            'updatedAt': datetime.utcnow()
+        }
+        
+        # Only update employeeId if different and doesn't conflict
+        if 'employeeId' in data:
+            existing = db.users.find_one({'employeeId': data['employeeId'], '_id': {'$ne': ObjectId(user_id)}})
+            if existing:
+                return jsonify({'error': 'Employee ID already exists'}), 400
+            update_data['employeeId'] = data['employeeId']
+        
+        result = db.users.update_one(
+            {'_id': ObjectId(user_id)},
+            {'$set': update_data}
+        )
+        
+        if result.matched_count == 0:
+            return jsonify({'error': 'User not found'}), 404
+        
+        return jsonify({'success': True, 'message': 'User updated successfully'})
+    
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/users/<user_id>', methods=['DELETE'])
+def delete_user(user_id):
+    """Delete user"""
+    try:
+        result = db.users.delete_one({'_id': ObjectId(user_id)})
+        
+        if result.deleted_count == 0:
+            return jsonify({'error': 'User not found'}), 404
+        
+        return jsonify({'success': True, 'message': 'User deleted successfully'})
+    
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
 
 # ===== TRANSACTIONS =====
 @app.route('/api/transactions/checkout', methods=['POST'])
@@ -151,13 +248,16 @@ def checkout_item():
     if not item:
         return jsonify({'error': 'Item not found'}), 404
     
-    if item['status'] != 'available':
-        return jsonify({'error': 'Item is already checked out'}), 400
+    if item['status'] not in ['available']:
+        return jsonify({'error': f'Item is currently {item["status"]}'}), 400
     
     # Validate user
     user = db.users.find_one({'employeeId': employee_id})
     if not user:
         return jsonify({'error': 'User not found'}), 404
+    
+    if not user.get('active', True):
+        return jsonify({'error': 'User account is inactive'}), 400
     
     # Check quota
     active_checkouts = db.transactions.count_documents({
@@ -186,6 +286,15 @@ def checkout_item():
         {'barcode': barcode},
         {'$set': {'status': 'out'}}
     )
+    
+    # Log audit
+    db.audits.insert_one({
+        'actorId': employee_id,
+        'action': 'checkout',
+        'target': barcode,
+        'ts': datetime.utcnow(),
+        'details': f'Checked out {item["name"]}'
+    })
     
     return jsonify({
         'success': True,
@@ -216,11 +325,20 @@ def checkin_item():
     
     db.transactions.insert_one(transaction)
     
-    # Update item status
+    # Update item status to available
     db.items.update_one(
         {'barcode': barcode},
         {'$set': {'status': 'available'}}
     )
+    
+    # Log audit
+    db.audits.insert_one({
+        'actorId': 'system',
+        'action': 'checkin',
+        'target': barcode,
+        'ts': datetime.utcnow(),
+        'details': f'Checked in {item["name"]}'
+    })
     
     return jsonify({
         'success': True,
@@ -230,7 +348,7 @@ def checkin_item():
 @app.route('/api/transactions', methods=['GET'])
 def get_transactions():
     """Get transaction history"""
-    limit = int(request.args.get('limit', 50))
+    limit = int(request.args.get('limit', 100))
     transactions = list(db.transactions.find().sort('ts', -1).limit(limit))
     return jsonify([serialize_doc(t) for t in transactions])
 
@@ -249,7 +367,7 @@ def get_overdue():
 @app.route('/api/health', methods=['GET'])
 def health():
     """Health check"""
-    return jsonify({'status': 'ok', 'db': 'connected'})
+    return jsonify({'status': 'ok', 'db': 'connected', 'timestamp': datetime.utcnow().isoformat()})
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000, debug=True)

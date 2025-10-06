@@ -7,61 +7,218 @@
     <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
-    <div class="container">
-        <h1>🔧 Tool Crib Asset Tracker</h1>
-        
-        <div class="tabs">
-            <button class="tab-btn active" data-tab="scan">📷 Scan</button>
-            <button class="tab-btn" data-tab="checkout">✅ Check Out</button>
-            <button class="tab-btn" data-tab="checkin">↩️ Check In</button>
-            <button class="tab-btn" data-tab="items">📦 Items</button>
-            <button class="tab-btn" data-tab="users">👥 Users</button>
-        </div>
+    <!-- Hamburger Menu Button -->
+    <button class="hamburger-btn" id="hamburgerBtn">
+        <span></span>
+        <span></span>
+        <span></span>
+    </button>
 
-        <!-- SCAN TAB -->
-        <div id="scan" class="tab-content active">
-            <h2>Scan Barcode</h2>
-            <div class="camera-container">
-                <video id="video" autoplay playsinline></video>
-                <canvas id="canvas" style="display:none;"></canvas>
+    <!-- Sidebar Menu -->
+    <div class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+            <h2>Menu</h2>
+            <button class="close-btn" id="closeSidebar">&times;</button>
+        </div>
+        <nav class="sidebar-nav">
+            <a href="#" data-view="main" class="nav-link active">
+                <span class="icon">🏠</span> Dashboard
+            </a>
+            <a href="#" data-view="admin" class="nav-link">
+                <span class="icon">⚙️</span> Admin
+            </a>
+            <a href="#" data-view="reports" class="nav-link">
+                <span class="icon">📊</span> Reports
+            </a>
+        </nav>
+    </div>
+
+    <!-- Main Container -->
+    <div class="container" id="mainContainer">
+        <!-- Dashboard View -->
+        <div id="mainView" class="view-container active">
+            <h1>🔧 Tool Crib Asset Tracker</h1>
+            
+            <div class="tabs">
+                <button class="tab-btn active" data-tab="scan">📷 Scan</button>
+                <button class="tab-btn" data-tab="checkout">✅ Check Out</button>
+                <button class="tab-btn" data-tab="checkin">↩️ Check In</button>
+                <button class="tab-btn" data-tab="items">📦 Items</button>
+                <button class="tab-btn" data-tab="users">👥 Users</button>
             </div>
-            <button id="scanBtn" class="btn-primary">Scan Now</button>
-            <div id="scanResult" class="result-box"></div>
+
+            <!-- SCAN TAB -->
+            <div id="scan" class="tab-content active">
+                <h2>Scan Barcode</h2>
+                <div class="camera-container">
+                    <video id="video" autoplay playsinline></video>
+                    <canvas id="canvas" style="display:none;"></canvas>
+                    
+                    <!-- Camera Controls Overlay -->
+                    <div class="camera-controls">
+                        <button id="cameraToggle" class="camera-toggle-btn off">
+                            <span class="camera-icon">📷</span>
+                            <span class="camera-status">OFF</span>
+                        </button>
+                    </div>
+                    
+                    <div class="camera-off-message" id="cameraOffMessage">
+                        <p>📷 Camera is OFF</p>
+                        <p class="small">Click the button below to turn it on</p>
+                    </div>
+                </div>
+                
+                <div class="scan-controls">
+                    <div class="interval-control">
+                        <label for="scanInterval">Scan Interval (seconds):</label>
+                        <input type="number" id="scanInterval" value="5" min="1" max="30" class="interval-input">
+                    </div>
+                    <button id="scanToggle" class="btn-primary" disabled>
+                        <span id="scanBtnText">Start Scanning</span>
+                    </button>
+                </div>
+                
+                <div id="scanResult" class="result-box"></div>
+                <div id="lastScanned" class="last-scanned"></div>
+            </div>
+
+            <!-- CHECKOUT TAB -->
+            <div id="checkout" class="tab-content">
+                <h2>Check Out Item</h2>
+                <input type="text" id="checkoutBarcode" placeholder="Scan or enter barcode" class="input-field">
+                <select id="checkoutUser" class="input-field">
+                    <option value="">Select User</option>
+                </select>
+                <div class="days-input-group">
+                    <label for="dueDays">Days until due:</label>
+                    <input type="number" id="dueDays" value="7" min="1" max="365" placeholder="Days until due" class="input-field">
+                </div>
+                <textarea id="checkoutNotes" placeholder="Notes (optional)" class="input-field"></textarea>
+                <button id="checkoutBtn" class="btn-primary">Check Out</button>
+                <div id="checkoutResult" class="result-box"></div>
+            </div>
+
+            <!-- CHECKIN TAB -->
+            <div id="checkin" class="tab-content">
+                <h2>Check In Item</h2>
+                <input type="text" id="checkinBarcode" placeholder="Scan or enter barcode" class="input-field">
+                <textarea id="checkinNotes" placeholder="Condition notes (optional)" class="input-field"></textarea>
+                <button id="checkinBtn" class="btn-primary">Check In</button>
+                <div id="checkinResult" class="result-box"></div>
+            </div>
+
+            <!-- ITEMS TAB -->
+            <div id="items" class="tab-content">
+                <h2>Items Inventory</h2>
+                <div class="toolbar">
+                    <input type="text" id="searchItems" placeholder="Search items..." class="input-field search-input">
+                    <button id="addItemBtn" class="btn-secondary">➕ Add Item</button>
+                </div>
+                <div id="itemsList" class="list-container"></div>
+            </div>
+
+            <!-- USERS TAB -->
+            <div id="users" class="tab-content">
+                <h2>Users</h2>
+                <div class="toolbar">
+                    <button id="addUserBtn" class="btn-secondary">➕ Add User</button>
+                </div>
+                <div id="usersList" class="list-container"></div>
+            </div>
         </div>
 
-        <!-- CHECKOUT TAB -->
-        <div id="checkout" class="tab-content">
-            <h2>Check Out Item</h2>
-            <input type="text" id="checkoutBarcode" placeholder="Scan or enter barcode" class="input-field">
-            <select id="checkoutUser" class="input-field">
-                <option value="">Select User</option>
-            </select>
-            <input type="number" id="dueDays" value="7" placeholder="Days until due" class="input-field">
-            <textarea id="checkoutNotes" placeholder="Notes (optional)" class="input-field"></textarea>
-            <button id="checkoutBtn" class="btn-primary">Check Out</button>
-            <div id="checkoutResult" class="result-box"></div>
+        <!-- Admin View -->
+        <div id="adminView" class="view-container">
+            <h1>⚙️ Admin Panel</h1>
+            <div class="admin-content">
+                <div class="admin-card">
+                    <h3>System Settings</h3>
+                    <p>Admin features coming soon...</p>
+                </div>
+            </div>
         </div>
 
-        <!-- CHECKIN TAB -->
-        <div id="checkin" class="tab-content">
-            <h2>Check In Item</h2>
-            <input type="text" id="checkinBarcode" placeholder="Scan or enter barcode" class="input-field">
-            <textarea id="checkinNotes" placeholder="Condition notes (optional)" class="input-field"></textarea>
-            <button id="checkinBtn" class="btn-primary">Check In</button>
-            <div id="checkinResult" class="result-box"></div>
+        <!-- Reports View -->
+        <div id="reportsView" class="view-container">
+            <h1>📊 Reports & Logs</h1>
+            <div class="report-toolbar">
+                <button id="downloadCSV" class="btn-primary">📥 Download CSV Report</button>
+                <button id="refreshReports" class="btn-secondary">🔄 Refresh</button>
+            </div>
+            
+            <div class="report-tabs">
+                <button class="report-tab-btn active" data-report="transactions">All Transactions</button>
+                <button class="report-tab-btn" data-report="scans">Scan Logs</button>
+                <button class="report-tab-btn" data-report="overdue">Overdue Items</button>
+            </div>
+            
+            <div id="transactionsReport" class="report-content active">
+                <h3>Transaction History</h3>
+                <div id="transactionsList" class="report-list"></div>
+            </div>
+            
+            <div id="scansReport" class="report-content">
+                <h3>Scan Activity Log</h3>
+                <div id="scansList" class="report-list"></div>
+            </div>
+            
+            <div id="overdueReport" class="report-content">
+                <h3>Overdue Items</h3>
+                <div id="overdueList" class="report-list"></div>
+            </div>
         </div>
+    </div>
 
-        <!-- ITEMS TAB -->
-        <div id="items" class="tab-content">
-            <h2>Items Inventory</h2>
-            <input type="text" id="searchItems" placeholder="Search items..." class="input-field">
-            <div id="itemsList" class="list-container"></div>
+    <!-- Modal for Add/Edit Item -->
+    <div id="itemModal" class="modal">
+        <div class="modal-content">
+            <span class="close-modal">&times;</span>
+            <h2 id="itemModalTitle">Add Item</h2>
+            <form id="itemForm">
+                <input type="hidden" id="itemId">
+                <input type="text" id="itemBarcode" placeholder="Barcode *" required class="input-field">
+                <input type="text" id="itemName" placeholder="Item Name *" required class="input-field">
+                <input type="text" id="itemCategory" placeholder="Category" class="input-field">
+                <input type="text" id="itemSerial" placeholder="Serial Number" class="input-field">
+                <input type="text" id="itemLocation" placeholder="Location" class="input-field">
+                <select id="itemStatus" class="input-field">
+                    <option value="available">Available</option>
+                    <option value="out">Out</option>
+                    <option value="maintenance">Maintenance</option>
+                </select>
+                <div class="modal-actions">
+                    <button type="submit" class="btn-primary">Save</button>
+                    <button type="button" id="deleteItemBtn" class="btn-danger" style="display:none;">Delete</button>
+                    <button type="button" class="btn-secondary cancel-btn">Cancel</button>
+                </div>
+            </form>
         </div>
+    </div>
 
-        <!-- USERS TAB -->
-        <div id="users" class="tab-content">
-            <h2>Users</h2>
-            <div id="usersList" class="list-container"></div>
+    <!-- Modal for Add/Edit User -->
+    <div id="userModal" class="modal">
+        <div class="modal-content">
+            <span class="close-modal">&times;</span>
+            <h2 id="userModalTitle">Add User</h2>
+            <form id="userForm">
+                <input type="hidden" id="userId">
+                <input type="text" id="userEmployeeId" placeholder="Employee ID *" required class="input-field">
+                <input type="text" id="userName" placeholder="Full Name *" required class="input-field">
+                <select id="userRole" class="input-field">
+                    <option value="technician">Technician</option>
+                    <option value="engineer">Engineer</option>
+                    <option value="supervisor">Supervisor</option>
+                </select>
+                <input type="number" id="userQuota" placeholder="Checkout Quota" value="5" min="1" class="input-field">
+                <label class="checkbox-label">
+                    <input type="checkbox" id="userActive" checked> Active
+                </label>
+                <div class="modal-actions">
+                    <button type="submit" class="btn-primary">Save</button>
+                    <button type="button" id="deleteUserBtn" class="btn-danger" style="display:none;">Delete</button>
+                    <button type="button" class="btn-secondary cancel-btn">Cancel</button>
+                </div>
+            </form>
         </div>
     </div>
 
