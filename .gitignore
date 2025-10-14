@@ -16,8 +16,8 @@ instance/
 .webassets-cache
 
 # Environment variables (IMPORTANT: contains passwords)
-.env
-*.env
+# .env
+# *.env
 
 # MongoDB data (IMPORTANT: do not commit database files)
 deploy/mongo-data/
@@ -36,6 +36,7 @@ Thumbs.db
 
 # Logs
 *.log
+*.pid
 
 # Coverage
 htmlcov/

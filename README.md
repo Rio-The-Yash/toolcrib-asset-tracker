@@ -119,21 +119,20 @@ git clone https://github.com/Rio-The-Yash/toolcrib-asset-tracker.git
 cd toolcrib-asset-tracker
 ```
 
-#### 2️⃣ Start MongoDB
+#### 2️⃣ Run Setup Script
 
 ```bash
-cd deploy
-docker compose up -d
-
-# Verify MongoDB is running
-docker ps
-docker logs -f mongodb
+chmod +x setup.sh
+./setup.sh
 ```
 
-MongoDB will initialize with:
-- 3 sample users (technicians/engineers)
-- 5 sample items (multimeter, drill, oscilloscope, etc.)
-- Pre-configured indexes for fast queries
+This will:
+- ✅ Check prerequisites
+- ✅ Create Python virtual environment
+- ✅ Install all dependencies
+- ✅ Start MongoDB with sample data
+- ✅ Create helper scripts (start.sh, stop.sh, status.sh)
+
 
 #### 3️⃣ Setup Backend
 

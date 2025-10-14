@@ -132,8 +132,20 @@
             <h1>⚙️ Admin Panel</h1>
             <div class="admin-content">
                 <div class="admin-card">
-                    <h3>System Settings</h3>
-                    <p>Admin features coming soon...</p>
+                    <h3>Database Statistics</h3>
+                    <div id="dbStats"></div>
+                </div>
+                
+                <div class="admin-card">
+                    <h3>Browse Collections</h3>
+                    <select id="collectionSelect" class="input-field">
+                        <option value="users">Users</option>
+                        <option value="items">Items</option>
+                        <option value="transactions">Transactions</option>
+                        <option value="audits">Audit Logs</option>
+                    </select>
+                    <button id="loadCollectionBtn" class="btn-primary">Load Collection</button>
+                    <div id="collectionData" style="margin-top: 20px;"></div>
                 </div>
             </div>
         </div>
@@ -217,6 +229,24 @@
                     <button type="submit" class="btn-primary">Save</button>
                     <button type="button" id="deleteUserBtn" class="btn-danger" style="display:none;">Delete</button>
                     <button type="button" class="btn-secondary cancel-btn">Cancel</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal for Admin Login -->
+    <div id="adminLoginModal" class="modal">
+        <div class="modal-content" style="max-width: 400px;">
+            <span class="close-modal" id="closeAdminLogin">&times;</span>
+            <h2>🔐 Admin Login</h2>
+            <p style="color: #666; margin-bottom: 20px;">Enter admin credentials to access the panel</p>
+            <form id="adminLoginForm">
+                <input type="text" id="adminUsername" placeholder="Username" required class="input-field" autocomplete="username">
+                <input type="password" id="adminPassword" placeholder="Password" required class="input-field" autocomplete="current-password">
+                <div id="loginError" class="result-box" style="display: none;"></div>
+                <div class="modal-actions">
+                    <button type="submit" class="btn-primary">Login</button>
+                    <button type="button" class="btn-secondary cancel-btn" id="cancelAdminLogin">Cancel</button>
                 </div>
             </form>
         </div>

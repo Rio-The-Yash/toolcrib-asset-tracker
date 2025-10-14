@@ -22,6 +22,9 @@ const closeSidebar = document.getElementById('closeSidebar');
 const navLinks = document.querySelectorAll('.nav-link');
 const viewContainers = document.querySelectorAll('.view-container');
 
+// Admin session token
+let adminToken = localStorage.getItem('adminToken') || null;
+
 hamburgerBtn.addEventListener('click', () => {
     sidebar.classList.toggle('open');
     document.body.classList.toggle('sidebar-open');
@@ -33,10 +36,21 @@ closeSidebar.addEventListener('click', () => {
 });
 
 navLinks.forEach(link => {
-    link.addEventListener('click', (e) => {
+    link.addEventListener('click', async (e) => {
         e.preventDefault();
         const view = link.dataset.view;
         
+        // Check if trying to access admin
+        if (view === 'admin') {
+            const isAuthenticated = await verifyAdminSession();
+            
+            if (!isAuthenticated) {
+                // Show login modal
+                showAdminLoginModal();
+                return;
+            }
+        }
+
         // Update active nav link
         navLinks.forEach(l => l.classList.remove('active'));
         link.classList.add('active');
@@ -52,6 +66,10 @@ navLinks.forEach(link => {
         // Load data for specific views
         if (view === 'reports') {
             loadReports();
+        }
+
+        if (view === 'admin') {
+            loadAdminData();
         }
     });
 });
@@ -670,7 +688,10 @@ async function fetchAPI(endpoint, method = 'GET', body = null) {
         method,
         headers: { 'Content-Type': 'application/json' }
     };
-    
+    // Add admin token if endpoint is admin route
+    if (endpoint.startsWith('/admin/') && adminToken) {
+        options.headers['Authorization'] = adminToken;
+    }
     if (body) options.body = JSON.stringify(body);
     
     const response = await fetch(`${API_URL}${endpoint}`, options);
@@ -700,3 +721,172 @@ document.addEventListener('DOMContentLoaded', () => {
     cameraOffMessage.classList.remove('hidden');
     scanToggle.disabled = true;
 });
+
+// ===== ADMIN AUTHENTICATION =====
+function showAdminLoginModal() {
+    const modal = document.getElementById('adminLoginModal');
+    modal.classList.add('show');
+    document.getElementById('adminUsername').focus();
+}
+
+function hideAdminLoginModal() {
+    const modal = document.getElementById('adminLoginModal');
+    modal.classList.remove('show');
+    document.getElementById('adminLoginForm').reset();
+    document.getElementById('loginError').style.display = 'none';
+}
+
+async function verifyAdminSession() {
+    if (!adminToken) return false;
+    
+    try {
+        const response = await fetch(`${API_URL}/admin/verify`, {
+            headers: {
+                'Authorization': adminToken
+            }
+        });
+        
+        if (response.ok) {
+            return true;
+        } else {
+            // Session expired or invalid
+            adminToken = null;
+            localStorage.removeItem('adminToken');
+            return false;
+        }
+    } catch (err) {
+        console.error('Session verification error:', err);
+        return false;
+    }
+}
+
+// Admin login form
+document.getElementById('adminLoginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    
+    const username = document.getElementById('adminUsername').value;
+    const password = document.getElementById('adminPassword').value;
+    const errorDiv = document.getElementById('loginError');
+    
+    try {
+        const response = await fetch(`${API_URL}/admin/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, password })
+        });
+        
+        const data = await response.json();
+        
+        if (response.ok) {
+            // Store token
+            adminToken = data.token;
+            localStorage.setItem('adminToken', adminToken);
+            
+            // Hide modal
+            hideAdminLoginModal();
+            
+            // Show admin view
+            viewContainers.forEach(v => v.classList.remove('active'));
+            document.getElementById('adminView').classList.add('active');
+            
+            // Update nav
+            navLinks.forEach(l => l.classList.remove('active'));
+            document.querySelector('[data-view="admin"]').classList.add('active');
+            
+            // Close sidebar
+            sidebar.classList.remove('open');
+            document.body.classList.remove('sidebar-open');
+            
+            // Load admin data
+            loadAdminData();
+        } else {
+            errorDiv.textContent = data.error || 'Invalid credentials';
+            errorDiv.className = 'result-box error';
+            errorDiv.style.display = 'block';
+        }
+    } catch (err) {
+        errorDiv.textContent = 'Login failed: ' + err.message;
+        errorDiv.className = 'result-box error';
+        errorDiv.style.display = 'block';
+    }
+});
+
+// Close login modal buttons
+document.getElementById('closeAdminLogin').addEventListener('click', hideAdminLoginModal);
+document.getElementById('cancelAdminLogin').addEventListener('click', hideAdminLoginModal);
+
+// Close modal on outside click
+window.addEventListener('click', (e) => {
+    const modal = document.getElementById('adminLoginModal');
+    if (e.target === modal) {
+        hideAdminLoginModal();
+    }
+});
+
+// ===== ADMIN FUNCTIONALITY =====
+async function loadAdminData() {
+    try {
+        const stats = await fetchAPI('/admin/stats');
+        
+        const statsHtml = `
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-top: 15px;">
+                <div style="background: #e3f2fd; padding: 15px; border-radius: 8px;">
+                    <h4 style="margin-bottom: 5px;">Total Users</h4>
+                    <p style="font-size: 32px; font-weight: bold; color: #1976d2;">${stats.users}</p>
+                </div>
+                <div style="background: #f3e5f5; padding: 15px; border-radius: 8px;">
+                    <h4 style="margin-bottom: 5px;">Total Items</h4>
+                    <p style="font-size: 32px; font-weight: bold; color: #7b1fa2;">${stats.items}</p>
+                </div>
+                <div style="background: #e8f5e9; padding: 15px; border-radius: 8px;">
+                    <h4 style="margin-bottom: 5px;">Available</h4>
+                    <p style="font-size: 32px; font-weight: bold; color: #388e3c;">${stats.items_available}</p>
+                </div>
+                <div style="background: #ffebee; padding: 15px; border-radius: 8px;">
+                    <h4 style="margin-bottom: 5px;">Checked Out</h4>
+                    <p style="font-size: 32px; font-weight: bold; color: #d32f2f;">${stats.items_out}</p>
+                </div>
+                <div style="background: #fff3e0; padding: 15px; border-radius: 8px;">
+                    <h4 style="margin-bottom: 5px;">Maintenance</h4>
+                    <p style="font-size: 32px; font-weight: bold; color: #f57c00;">${stats.items_maintenance}</p>
+                </div>
+                <div style="background: #fce4ec; padding: 15px; border-radius: 8px;">
+                    <h4 style="margin-bottom: 5px;">Transactions</h4>
+                    <p style="font-size: 32px; font-weight: bold; color: #c2185b;">${stats.transactions}</p>
+                </div>
+            </div>
+        `;
+        
+        document.getElementById('dbStats').innerHTML = statsHtml;
+    } catch (err) {
+        document.getElementById('dbStats').innerHTML = `<p style="color: red;">Error loading stats: ${err.message}</p>`;
+    }
+}
+
+// Initialize admin collection browser
+const loadCollectionBtn = document.getElementById('loadCollectionBtn');
+if (loadCollectionBtn) {
+    loadCollectionBtn.addEventListener('click', async () => {
+        const collection = document.getElementById('collectionSelect').value;
+        const container = document.getElementById('collectionData');
+        
+        container.innerHTML = '<p>Loading...</p>';
+        
+        try {
+            const data = await fetchAPI(`/admin/collections/${collection}`);
+            
+            if (data.length === 0) {
+                container.innerHTML = '<p>No documents found</p>';
+                return;
+            }
+            
+            container.innerHTML = `
+                <div style="background: #f5f5f5; padding: 15px; border-radius: 8px; max-height: 500px; overflow-y: auto;">
+                    <pre style="margin: 0; font-size: 12px; white-space: pre-wrap;">${JSON.stringify(data, null, 2)}</pre>
+                </div>
+            `;
+        } catch (err) {
+            container.innerHTML = `<p style="color: red;">Error: ${err.message}</p>`;
+        }
+    });
+}

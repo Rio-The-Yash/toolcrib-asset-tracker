@@ -9,6 +9,8 @@ from datetime import datetime, timedelta
 import os
 from dotenv import load_dotenv
 import io
+from functools import wraps
+import secrets
 
 load_dotenv()
 
@@ -24,6 +26,65 @@ def serialize_doc(doc):
     if doc and '_id' in doc:
         doc['_id'] = str(doc['_id'])
     return doc
+
+# Simple session storage (in production, use Redis or proper session management)
+admin_sessions = {}
+
+# Admin credentials (in production, use environment variables and hashed passwords)
+ADMIN_USERNAME = os.getenv('ADMIN_USERNAME', 'admin')
+ADMIN_PASSWORD = os.getenv('ADMIN_PASSWORD', 'admin123')
+
+def require_admin(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        token = request.headers.get('Authorization')
+        
+        if not token or token not in admin_sessions:
+            return jsonify({'error': 'Unauthorized'}), 401
+        
+        return f(*args, **kwargs)
+    return decorated_function
+
+# Admin login endpoint
+@app.route('/api/admin/login', methods=['POST'])
+def admin_login():
+    """Admin login"""
+    data = request.json
+    username = data.get('username')
+    password = data.get('password')
+    
+    if username == ADMIN_USERNAME and password == ADMIN_PASSWORD:
+        # Generate session token
+        token = secrets.token_hex(32)
+        admin_sessions[token] = {'username': username, 'login_time': datetime.utcnow()}
+        
+        return jsonify({
+            'success': True,
+            'token': token,
+            'message': 'Login successful'
+        })
+    else:
+        return jsonify({'error': 'Invalid credentials'}), 401
+
+@app.route('/api/admin/logout', methods=['POST'])
+def admin_logout():
+    """Admin logout"""
+    token = request.headers.get('Authorization')
+    
+    if token in admin_sessions:
+        del admin_sessions[token]
+    
+    return jsonify({'success': True, 'message': 'Logged out successfully'})
+
+@app.route('/api/admin/verify', methods=['GET'])
+def verify_admin():
+    """Verify admin session"""
+    token = request.headers.get('Authorization')
+    
+    if token and token in admin_sessions:
+        return jsonify({'authenticated': True})
+    else:
+        return jsonify({'authenticated': False}), 401
 
 # ===== BARCODE DECODING =====
 @app.route('/api/decode', methods=['POST'])
@@ -363,6 +424,36 @@ def get_overdue():
     }))
     
     return jsonify([serialize_doc(t) for t in overdue])
+
+# ===== ADMIN ENDPOINTS (PROTECTED) =====
+@app.route('/api/admin/stats', methods=['GET'])
+@require_admin
+def get_stats():
+    """Get database statistics"""
+    stats = {
+        'users': db.users.count_documents({}),
+        'items': db.items.count_documents({}),
+        'transactions': db.transactions.count_documents({}),
+        'audits': db.audits.count_documents({}),
+        'items_available': db.items.count_documents({'status': 'available'}),
+        'items_out': db.items.count_documents({'status': 'out'}),
+        'items_maintenance': db.items.count_documents({'status': 'maintenance'}),
+    }
+    return jsonify(stats)
+
+@app.route('/api/admin/collections/<collection>', methods=['GET'])
+@require_admin
+def get_collection_data(collection):
+    """Get all documents from a collection"""
+    allowed_collections = ['users', 'items', 'transactions', 'audits']
+    
+    if collection not in allowed_collections:
+        return jsonify({'error': 'Invalid collection'}), 400
+    
+    limit = int(request.args.get('limit', 100))
+    docs = list(db[collection].find().limit(limit))
+    
+    return jsonify([serialize_doc(doc) for doc in docs])
 
 @app.route('/api/health', methods=['GET'])
 def health():
